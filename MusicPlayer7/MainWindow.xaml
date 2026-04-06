@@ -1,12 +1,151 @@
-﻿<Window x:Class="MusicPlayer7.MainWindow"
+<Window x:Class="MusicPlayer7.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        xmlns:local="clr-namespace:MusicPlayer7"
-        mc:Ignorable="d"
-        Title="MainWindow" Height="450" Width="800">
-    <Grid>
+        Title="Pulse Media Center"
+        Width="1200"
+        Height="760"
+        MinWidth="960"
+        MinHeight="620"
+        WindowStartupLocation="CenterScreen"
+        Background="#0B1220"
+        WindowStyle="None"
+        ResizeMode="CanResizeWithGrip">
+    <Border Margin="16" CornerRadius="18" BorderBrush="#334155" BorderThickness="1" Background="#0F172A">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="72"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="110"/>
+            </Grid.RowDefinitions>
 
-    </Grid>
+            <Border Grid.Row="0" Background="#111827" CornerRadius="18,18,0,0">
+                <Grid MouseLeftButtonDown="TitleBar_OnMouseLeftButtonDown">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Orientation="Vertical" VerticalAlignment="Center" Margin="20,0,0,0">
+                        <TextBlock Text="Pulse Media Center" FontSize="26" FontWeight="Bold" Foreground="#E2E8F0"/>
+                        <TextBlock Text="Современный плеер: музыка + видео в отдельном окне" Foreground="#94A3B8"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0">
+                        <Button x:Name="BluetoothButton" Click="BluetoothButton_OnClick" Content="Bluetooth" Style="{StaticResource HeaderButtonStyle}"/>
+                        <Button x:Name="VideoButton" Click="VideoButton_OnClick" Content="Видео" Style="{StaticResource HeaderButtonStyle}"/>
+                        <Button x:Name="FullscreenButton" Click="FullscreenButton_OnClick" Content="Во весь экран" Style="{StaticResource HeaderButtonStyle}"/>
+                        <Button Click="MinimizeButton_OnClick" Content="—" Style="{StaticResource WindowButtonStyle}"/>
+                        <Button Click="CloseButton_OnClick" Content="✕" Style="{StaticResource WindowButtonStyle}"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <Grid Grid.Row="1" Margin="24,20,24,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="2*"/>
+                    <ColumnDefinition Width="1*"/>
+                </Grid.ColumnDefinitions>
+
+                <Border CornerRadius="14" Background="#111827" Padding="20" Margin="0,0,20,0">
+                    <StackPanel>
+                        <TextBlock x:Name="TrackNameText" Text="Загрузка..." FontSize="30" FontWeight="SemiBold" Foreground="#F8FAFC" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock x:Name="OutputStatusText" Margin="0,10,0,22" Foreground="#93C5FD" FontSize="14"
+                                   Text="Звук идёт на системный вывод (поддерживается Bluetooth-устройство по умолчанию)."/>
+                        <Slider x:Name="SeekSlider"
+                                Minimum="0"
+                                Maximum="100"
+                                Height="34"
+                                ValueChanged="SeekSlider_OnValueChanged"
+                                PreviewMouseLeftButtonDown="SeekSlider_OnPreviewMouseLeftButtonDown"
+                                PreviewMouseLeftButtonUp="SeekSlider_OnMouseUp"/>
+                        <TextBlock x:Name="TimeText" Margin="0,8,0,0" Foreground="#CBD5E1" FontSize="15" Text="00:00 / 00:00"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Column="1" CornerRadius="14" Background="#111827" Padding="16">
+                    <StackPanel>
+                        <TextBlock Text="Треки из ./music" FontSize="18" FontWeight="SemiBold" Foreground="#E2E8F0"/>
+                        <TextBlock x:Name="MusicFolderText" Margin="0,2,0,12" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                        <ListBox x:Name="PlaylistList" SelectionChanged="PlaylistList_OnSelectionChanged" Background="#0B1220" Foreground="#E2E8F0" BorderThickness="0"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <Border Grid.Row="2" Background="#111827" CornerRadius="0,0,18,18">
+                <Grid Margin="24,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="PrevButton" Click="PrevButton_OnClick" Content="⏮" Style="{StaticResource MediaButtonStyle}"/>
+                        <Button x:Name="PlayButton" Click="PlayButton_OnClick" Content="▶" Style="{StaticResource PlayButtonStyle}"/>
+                        <Button x:Name="NextButton" Click="NextButton_OnClick" Content="⏭" Style="{StaticResource MediaButtonStyle}"/>
+                    </StackPanel>
+
+                    <CheckBox x:Name="LoopCheckBox"
+                              Grid.Column="1"
+                              VerticalAlignment="Center"
+                              Checked="LoopCheckBox_OnChecked"
+                              Unchecked="LoopCheckBox_OnChecked"
+                              Foreground="#E2E8F0"
+                              FontSize="14"
+                              Content="Повтор"/>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+
+    <Window.Resources>
+        <Style x:Key="HeaderButtonStyle" TargetType="Button">
+            <Setter Property="Foreground" Value="#E2E8F0"/>
+            <Setter Property="Background" Value="#1F2937"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+            <Setter Property="Padding" Value="14,8"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="8">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="WindowButtonStyle" TargetType="Button" BasedOn="{StaticResource HeaderButtonStyle}">
+            <Setter Property="Width" Value="40"/>
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="Padding" Value="0"/>
+        </Style>
+
+        <Style x:Key="MediaButtonStyle" TargetType="Button">
+            <Setter Property="Width" Value="74"/>
+            <Setter Property="Height" Value="56"/>
+            <Setter Property="Margin" Value="0,0,10,0"/>
+            <Setter Property="Background" Value="#1F2937"/>
+            <Setter Property="Foreground" Value="#E2E8F0"/>
+            <Setter Property="FontSize" Value="24"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="12">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="PlayButtonStyle" TargetType="Button" BasedOn="{StaticResource MediaButtonStyle}">
+            <Setter Property="Background" Value="#2563EB"/>
+            <Setter Property="Width" Value="88"/>
+            <Setter Property="FontSize" Value="30"/>
+        </Style>
+    </Window.Resources>
 </Window>
