@@ -1,37 +1,28 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Interop;
-using System.Windows.Media;
 using System.Windows.Threading;
-using Forms = System.Windows.Forms;
 
 namespace MusicPlayer7;
 
 public partial class MainWindow : Window
 {
-    private const int HotkeyPrev = 1;
-    private const int HotkeyNext = 2;
-    private const int HotkeyBack = 3;
-    private const int HotkeyForward = 4;
-    private const int WmHotkey = 0x0312;
-
     private readonly MediaPlayer _player = new();
     private readonly DispatcherTimer _timer;
     private readonly List<string> _playlist = new();
-    private Forms.NotifyIcon? _trayIcon;
-    private HwndSource? _source;
 
     private int _currentIndex;
     private bool _isPaused;
     private bool _isLooping;
     private bool _isDragging;
-    private bool _hotkeysEnabled = true;
-    private bool _allowClose;
+    private bool _isFullscreen;
+    private WindowState _previousWindowState = WindowState.Normal;
+
     private TimeSpan _trackLength = TimeSpan.Zero;
     private TimeSpan _pendingSeek = TimeSpan.Zero;
 
@@ -44,7 +35,7 @@ public partial class MainWindow : Window
 
         _timer = new DispatcherTimer
         {
-            Interval = TimeSpan.FromMilliseconds(500)
+            Interval = TimeSpan.FromMilliseconds(350)
         };
         _timer.Tick += Timer_OnTick;
         _timer.Start();
@@ -56,23 +47,28 @@ public partial class MainWindow : Window
         {
             PlayTrack(TimeSpan.Zero);
         }
-
-        CreateTrayIcon();
-        SourceInitialized += OnSourceInitialized;
-        Closing += OnClosing;
-        Closed += OnClosed;
     }
 
     private void LoadPlaylist()
     {
-        var musicPath = Environment.GetFolderPath(Environment.SpecialFolder.MyMusic);
+        var musicPath = Path.Combine(AppContext.BaseDirectory, "music");
+        MusicFolderText.Text = musicPath;
+
         if (!Directory.Exists(musicPath))
         {
-            return;
+            Directory.CreateDirectory(musicPath);
         }
 
         _playlist.Clear();
-        _playlist.AddRange(Directory.GetFiles(musicPath, "*.mp3").OrderBy(p => p, StringComparer.OrdinalIgnoreCase));
+        var allowed = new[] { "*.mp3", "*.wav", "*.flac", "*.wma", "*.aac", "*.m4a" };
+
+        foreach (var pattern in allowed)
+        {
+            _playlist.AddRange(Directory.GetFiles(musicPath, pattern, SearchOption.TopDirectoryOnly));
+        }
+
+        _playlist.Sort(StringComparer.OrdinalIgnoreCase);
+        PlaylistList.ItemsSource = _playlist.Select(Path.GetFileName).ToList();
         _currentIndex = 0;
     }
 
@@ -84,10 +80,11 @@ public partial class MainWindow : Window
         NextButton.IsEnabled = hasTracks;
         LoopCheckBox.IsEnabled = hasTracks;
         SeekSlider.IsEnabled = hasTracks;
+        PlaylistList.IsEnabled = hasTracks;
 
         if (!hasTracks)
         {
-            TrackNameText.Text = "Нет MP3 в папке Музыка";
+            TrackNameText.Text = "Добавь музыку в папку ./music";
             TimeText.Text = "00:00 / 00:00";
             PlayButton.Content = "▶";
             SeekSlider.Value = 0;
@@ -109,6 +106,7 @@ public partial class MainWindow : Window
 
         TrackNameText.Text = Path.GetFileName(path);
         PlayButton.Content = "⏸";
+        PlaylistList.SelectedIndex = _currentIndex;
     }
 
     private void Player_OnMediaOpened(object? sender, EventArgs e)
@@ -212,133 +210,41 @@ public partial class MainWindow : Window
         PlayTrack(TimeSpan.Zero);
     }
 
-    private void SeekRelative(int seconds)
+    private void ToggleFullscreen()
     {
-        if (_playlist.Count == 0 || _trackLength == TimeSpan.Zero)
+        if (!_isFullscreen)
         {
-            return;
+            _previousWindowState = WindowState;
+            WindowState = WindowState.Maximized;
+            FullscreenButton.Content = "Оконный режим";
+        }
+        else
+        {
+            WindowState = _previousWindowState;
+            FullscreenButton.Content = "Во весь экран";
         }
 
-        var newPos = _player.Position + TimeSpan.FromSeconds(seconds);
-        if (newPos < TimeSpan.Zero)
-        {
-            newPos = TimeSpan.Zero;
-        }
-
-        if (newPos >= _trackLength)
-        {
-            NextTrack();
-            return;
-        }
-
-        _player.Position = newPos;
-        if (!_isPaused)
-        {
-            _player.Play();
-        }
+        _isFullscreen = !_isFullscreen;
     }
 
-    private void CreateTrayIcon()
+    private void OpenVideoWindow()
     {
-        _trayIcon = new Forms.NotifyIcon
+        var videoWindow = new VideoWindow
         {
-            Text = "Windows Media Player Pro",
-            Icon = System.Drawing.SystemIcons.Information,
-            Visible = true,
-            ContextMenuStrip = new Forms.ContextMenuStrip()
+            Owner = this
         };
-
-        _trayIcon.ContextMenuStrip.Items.Add("Развернуть", null, (_, _) => ShowFromTray());
-        _trayIcon.ContextMenuStrip.Items.Add("Выход", null, (_, _) => ExitFromTray());
-        _trayIcon.DoubleClick += (_, _) => ShowFromTray();
+        videoWindow.Show();
     }
 
-    private void HideToTray()
+    private static void OpenSystemPage(string uri)
     {
-        Hide();
-        ShowInTaskbar = false;
-        _hotkeysEnabled = false;
-    }
-
-    private void ShowFromTray()
-    {
-        Show();
-        WindowState = WindowState.Normal;
-        Activate();
-        ShowInTaskbar = true;
-        _hotkeysEnabled = true;
-    }
-
-    private void ExitFromTray()
-    {
-        _allowClose = true;
-        Close();
-    }
-
-    private void OnSourceInitialized(object? sender, EventArgs e)
-    {
-        _source = HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);
-        _source?.AddHook(WndProc);
-
-        RegisterHotKey(HotkeyPrev, Key.Left);
-        RegisterHotKey(HotkeyNext, Key.Right);
-        RegisterHotKey(HotkeyBack, Key.Down);
-        RegisterHotKey(HotkeyForward, Key.Up);
-    }
-
-    private void RegisterHotKey(int id, Key key)
-    {
-        var vk = KeyInterop.VirtualKeyFromKey(key);
-        RegisterHotKey(new WindowInteropHelper(this).Handle, id, 0, vk);
-    }
-
-    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
-    {
-        if (msg == WmHotkey && _hotkeysEnabled)
+        try
         {
-            var id = wParam.ToInt32();
-            switch (id)
-            {
-                case HotkeyNext:
-                    NextTrack();
-                    handled = true;
-                    break;
-                case HotkeyPrev:
-                    PrevTrack();
-                    handled = true;
-                    break;
-                case HotkeyForward:
-                    SeekRelative(5);
-                    handled = true;
-                    break;
-                case HotkeyBack:
-                    SeekRelative(-5);
-                    handled = true;
-                    break;
-            }
+            Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true });
         }
-
-        return IntPtr.Zero;
-    }
-
-    private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
-    {
-        if (!_allowClose)
+        catch
         {
-            e.Cancel = true;
-            HideToTray();
-        }
-    }
-
-    private void OnClosed(object? sender, EventArgs e)
-    {
-        _trayIcon?.Dispose();
-        if (_source != null)
-        {
-            UnregisterHotKey(_source.Handle, HotkeyPrev);
-            UnregisterHotKey(_source.Handle, HotkeyNext);
-            UnregisterHotKey(_source.Handle, HotkeyBack);
-            UnregisterHotKey(_source.Handle, HotkeyForward);
+            // no-op
         }
     }
 
@@ -382,9 +288,39 @@ public partial class MainWindow : Window
         _isDragging = true;
     }
 
-    [DllImport("user32.dll")]
-    private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, int vk);
+    private void PlaylistList_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (PlaylistList.SelectedIndex < 0 || PlaylistList.SelectedIndex == _currentIndex)
+        {
+            return;
+        }
 
-    [DllImport("user32.dll")]
-    private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+        _currentIndex = PlaylistList.SelectedIndex;
+        PlayTrack(TimeSpan.Zero);
+    }
+
+    private void VideoButton_OnClick(object sender, RoutedEventArgs e) => OpenVideoWindow();
+
+    private void BluetoothButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        OpenSystemPage("ms-settings:bluetooth");
+        OpenSystemPage("ms-settings:sound");
+    }
+
+    private void FullscreenButton_OnClick(object sender, RoutedEventArgs e) => ToggleFullscreen();
+
+    private void MinimizeButton_OnClick(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
+    private void CloseButton_OnClick(object sender, RoutedEventArgs e) => Close();
+
+    private void TitleBar_OnMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount == 2)
+        {
+            ToggleFullscreen();
+            return;
+        }
+
+        DragMove();
+    }
 }
